@@ -3,7 +3,7 @@ import yfinance as yf
 import pandas as pd
 import concurrent.futures
 
-# --- SAYFA AYARLARI ---
+
 st.set_page_config(
     page_title="BIST Borsa Robotu",
     page_icon="📈",
@@ -11,8 +11,7 @@ st.set_page_config(
     initial_sidebar_state="expanded"
 )
 
-# --- ARAYÜZ TEMİZLİĞİ (Deploy Butonunu Gizle) ---
-# Bu kod bloğu, sağ üstteki 'Deploy' butonunu CSS ile gizler.
+
 st.markdown(
     """
     <style>
@@ -29,8 +28,7 @@ st.markdown(
     unsafe_allow_html=True
 )
 
-# --- BAŞLANGIÇ LİSTESİ (BIST 100 Hisseleri) ---
-# BIST 30 hisseleri de bu listenin içindedir.
+
 DEFAULT_HISSELER = [
     'AEFES.IS', 'AGHOL.IS', 'AHGAZ.IS', 'AKBNK.IS', 'AKCNS.IS', 'AKFGY.IS', 'AKFYE.IS', 'AKSA.IS', 'AKSEN.IS', 'ALARK.IS',
     'ALBRK.IS', 'ALFAS.IS', 'ARCLK.IS', 'ASELS.IS', 'ASTOR.IS', 'ASUZU.IS', 'AYDEM.IS', 'BAGFS.IS', 'BERA.IS', 'BIMAS.IS',
@@ -45,11 +43,11 @@ DEFAULT_HISSELER = [
     'ULKER.IS', 'VAKBN.IS', 'VESBE.IS', 'VESTL.IS', 'YEOTK.IS', 'YKBNK.IS', 'YYLGD.IS', 'ZOREN.IS'
 ]
 
-# --- SESSION STATE (Hisse Listesini Hafızada Tutma) ---
+
 if 'takip_listesi' not in st.session_state:
     st.session_state['takip_listesi'] = DEFAULT_HISSELER
 
-# --- TEKNİK ANALİZ FONKSİYONLARI ---
+
 def rsi_hesapla(series, period=14):
     delta = series.diff(1)
     gain = delta.where(delta > 0, 0)
@@ -73,18 +71,17 @@ def bollinger_hesapla(series, window=20):
     lower_bb = sma - (2 * std)
     return upper_bb, lower_bb
 
-# --- VERİ ÇEKME VE ANALİZ ---
-# Tek bir hisseyi analiz eden yardımcı fonksiyon (Paralel işlem için ayrıldı)
+
 def tek_hisse_analiz(sembol):
     try:
         hisse = yf.Ticker(sembol)
-        # Son 1 yıllık veri
+       
         df = hisse.history(period="1y")
         
         if df.empty:
             return None
 
-        # --- GÖSTERGE HESAPLAMALARI ---
+      
         current_price = df['Close'].iloc[-1]
         previous_price = df['Close'].iloc[-2]
         
@@ -104,11 +101,11 @@ def tek_hisse_analiz(sembol):
         current_volume = df['Volume'].iloc[-1]
         avg_volume = df['Volume'].rolling(window=5).mean().iloc[-1]
 
-        # --- PUANLAMA MOTORU ---
+       
         puan = 0
         detaylar = []
         
-        # 1. TREND (40 Puan)
+        
         if current_price > ema_slow:
             puan += 20
             detaylar.append({"kural": "Fiyat > EMA 22 (Trend)", "puan": 20, "durum": True})
@@ -127,7 +124,7 @@ def tek_hisse_analiz(sembol):
         else:
             detaylar.append({"kural": "EMA 8 < EMA 22", "puan": 0, "durum": False})
         
-        # 2. MOMENTUM (30 Puan)
+        
         if 40 <= rsi <= 65:
             puan += 15
             detaylar.append({"kural": "RSI Uygun (40-65)", "puan": 15, "durum": True})
@@ -143,7 +140,7 @@ def tek_hisse_analiz(sembol):
         else:
             detaylar.append({"kural": "MACD < Sinyal", "puan": 0, "durum": False})
         
-        # 3. HACİM (20 Puan)
+        
         if current_volume > avg_volume:
             puan += 20
             detaylar.append({"kural": "Hacim > Ort.", "puan": 20, "durum": True})
@@ -153,7 +150,7 @@ def tek_hisse_analiz(sembol):
         else:
             detaylar.append({"kural": "Hacim Düşük", "puan": 0, "durum": False})
             
-        # 4. VOLATİLİTE (10 Puan)
+        
         bb_fark_yuzde = ((current_price - bollinger_alt) / bollinger_alt) * 100
         if -1 <= bb_fark_yuzde <= 3:
             puan += 10
@@ -163,13 +160,13 @@ def tek_hisse_analiz(sembol):
             
         puan = max(0, min(100, puan))
 
-        # ÖNERİ
+        
         if puan >= 80: oneri = "GÜÇLÜ AL"
         elif puan >= 60: oneri = "AL / İZLE"
         elif puan >= 40: oneri = "NÖTR"
         else: oneri = "SAT"
 
-        # Son 1 haftalık veri hazırlığı
+        
         df['Degisim'] = df['Close'].pct_change() * 100
         gecmis_veri = df.tail(5)[['Close', 'Degisim', 'Volume']].sort_index(ascending=False)
 
@@ -189,7 +186,7 @@ def tek_hisse_analiz(sembol):
     except Exception as e:
         return None
 
-# Not: Fonksiyona hisse listesini parametre olarak gönderiyoruz ki liste değişince cache yenilensin.
+
 @st.cache_data(ttl=60)
 def verileri_getir_ve_analiz_et(hisse_listesi):
     sonuclar = []
@@ -197,13 +194,13 @@ def verileri_getir_ve_analiz_et(hisse_listesi):
     if not hisse_listesi:
         return pd.DataFrame()
     
-    # İlerleme çubuğu
+   
     progress_bar = st.progress(0)
     status_text = st.empty()
     
-    # ThreadPoolExecutor ile paralel veri çekme
+   
     with concurrent.futures.ThreadPoolExecutor() as executor:
-        # Her hisse için bir görev oluştur
+        
         future_to_hisse = {executor.submit(tek_hisse_analiz, sembol): sembol for sembol in hisse_listesi}
         
         for i, future in enumerate(concurrent.futures.as_completed(future_to_hisse)):
@@ -223,26 +220,26 @@ def verileri_getir_ve_analiz_et(hisse_listesi):
         
     return pd.DataFrame(sonuclar).sort_values(by="Puan", ascending=False)
 
-# --- ARAYÜZ (FRONTEND) ---
+
 st.title("🤖 Borsa Robotu(Alp Arslan)")
 
-# Yan Menü (Sidebar)
+
 with st.sidebar:
     st.header("⚙️ Kontrol Paneli")
     
-    # --- YENİ ÖZELLİK: HİSSE YÖNETİMİ ---
+    
     st.subheader("📋 Hisse Yönetimi")
     
-    # 1. HİSSE EKLEME
+   
     with st.expander("➕ Yeni Hisse Ekle"):
         yeni_kod = st.text_input("Hisse Kodu (Örn: ARCLK)").upper()
         if st.button("Listeye Ekle"):
             if yeni_kod:
-                # .IS uzantısı kontrolü
+               
                 if not yeni_kod.endswith(".IS"):
                     yeni_kod += ".IS"
                 
-                # Listede var mı kontrolü
+                
                 if yeni_kod not in st.session_state['takip_listesi']:
                     st.session_state['takip_listesi'].append(yeni_kod)
                     st.success(f"{yeni_kod} eklendi!")
@@ -250,8 +247,7 @@ with st.sidebar:
                 else:
                     st.warning("Bu hisse zaten listenizde var.")
     
-    # 2. HİSSE LİSTESİ VE ÇIKARMA
-    # Multiselect kullanarak kullanıcıya çıkarma imkanı veriyoruz
+    
     secilen_hisseler = st.multiselect(
         "Analiz Edilecek Hisseler :",
         options=st.session_state['takip_listesi'],
@@ -268,14 +264,14 @@ with st.sidebar:
 
 # --- ANA EKRAN ---
 
-# Analizi, kullanıcının seçtiği (multiselect'ten gelen) listeye göre yap
+
 if not secilen_hisseler:
     st.warning("⚠️ Lütfen soldaki menüden en az bir hisse seçin.")
 else:
     df_sonuc = verileri_getir_ve_analiz_et(secilen_hisseler)
 
     if not df_sonuc.empty:
-        # Özet Metrikler
+        
         col1, col2, col3 ,col4= st.columns(4)
         en_yuksek = df_sonuc.iloc[0]
         with col1:
@@ -297,7 +293,7 @@ else:
 
         st.divider()
 
-        # Ekranı böl
+        
         col_tablo, col_detay = st.columns([1.5, 1])
 
         with col_tablo:
@@ -398,4 +394,5 @@ else:
                     </div>
                     """, unsafe_allow_html=True)
     else:
+
         st.info("Veri alınamadı veya piyasa kapalı olabilir.")
